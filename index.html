@@ -1,0 +1,1659 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>極速頭版探索賽車｜認識報紙版面</title>
+  <!-- 載入 Tailwind CSS 與 Three.js 3D 引擎 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- 載入報紙宋體、黑體與儀表字體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Noto+Serif+TC:wght@700;900&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #dbeafe;
+      font-family: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+      color: #1c1917;
+    }
+
+    .font-racing {
+      font-family: 'Orbitron', 'Noto Sans TC', sans-serif;
+    }
+
+    .font-editorial {
+      font-family: 'Noto Serif TC', serif;
+    }
+
+    /* 3D 賽道畫布容器 */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 撞錯時畫面震動特效 */
+    @keyframes shake {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(-10px, 6px); }
+      40% { transform: translate(10px, -6px); }
+      60% { transform: translate(-8px, -4px); }
+      80% { transform: translate(8px, 4px); }
+    }
+    .shake-screen {
+      animation: shake 0.35s cubic-bezier(.36,.07,.19,.97) both;
+    }
+
+    /* 復古報社油墨硬陰影卡片 */
+    .press-panel {
+      background: rgba(253, 250, 243, 0.95);
+      border: 3px solid #1c1917;
+      box-shadow: 4px 4px 0 #1c1917;
+      color: #1c1917;
+    }
+
+    .press-panel-lg {
+      background: #fdfaf3;
+      border: 3.5px solid #1c1917;
+      box-shadow: 7px 7px 0 #1c1917;
+      color: #1c1917;
+    }
+
+    /* 踏板按鈕立體質感（復古機械風） */
+    .pedal-btn {
+      position: relative;
+      transition: transform 0.08s ease, box-shadow 0.1s ease, filter 0.1s ease;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .pedal-btn:active, .pedal-btn.pressed {
+      transform: translateY(4px) scale(0.96);
+      filter: brightness(1.08);
+    }
+
+    .brake-texture {
+      background: repeating-linear-gradient(
+        0deg,
+        #dc2626,
+        #dc2626 8px,
+        #991b1b 8px,
+        #991b1b 14px
+      );
+      border: 3px solid #1c1917;
+      box-shadow: 0 6px 0 #1c1917, 0 10px 20px rgba(28, 25, 23, 0.35);
+    }
+    .brake-texture:active, .brake-texture.pressed {
+      box-shadow: 0 2px 0 #1c1917;
+    }
+
+    .gas-texture {
+      background: repeating-linear-gradient(
+        -20deg,
+        #15803d,
+        #15803d 10px,
+        #14532d 10px,
+        #14532d 16px
+      );
+      border: 3px solid #1c1917;
+      box-shadow: 0 6px 0 #1c1917, 0 10px 20px rgba(28, 25, 23, 0.35);
+    }
+    .gas-texture:active, .gas-texture.pressed {
+      box-shadow: 0 2px 0 #1c1917;
+    }
+
+    /* 方向盤旋轉過渡 */
+    #steering-wheel-svg {
+      transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
+      filter: drop-shadow(0 8px 12px rgba(28, 25, 23, 0.45));
+    }
+
+    /* 加速視覺速度線疊層（晨光金風速線） */
+    #speed-lines {
+      background: radial-gradient(circle at center, transparent 52%, rgba(251, 191, 36, 0.32) 100%);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      pointer-events: none;
+    }
+    #speed-lines.active {
+      opacity: 1;
+    }
+
+    /* 中央回饋浮動文字動畫 */
+    @keyframes floatUp {
+      0% { opacity: 0; transform: translate(-50%, 10px) scale(0.85); }
+      20% { opacity: 1; transform: translate(-50%, -8px) scale(1.08); }
+      80% { opacity: 1; transform: translate(-50%, -22px) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -40px) scale(0.95); }
+    }
+    .feedback-pop {
+      animation: floatUp 1.25s ease-out forwards;
+    }
+
+    button {
+      touch-action: manipulation;
+    }
+    button:focus-visible {
+      outline: 3px solid #b45309;
+      outline-offset: 2px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D 賽道畫布容器 -->
+  <div id="canvas-container" aria-hidden="true"></div>
+
+  <!-- 加速視覺速度線疊層 -->
+  <div id="speed-lines" class="fixed inset-0 z-10"></div>
+
+  <!-- 頂部 HUD 儀表與題目看板（報紙特刊風格） -->
+  <div id="hud-top" class="fixed top-0 left-0 right-0 z-20 p-2.5 sm:p-4 pointer-events-none hidden">
+    <div class="max-w-4xl mx-auto flex flex-col gap-2">
+      <!-- 第一排：生命值與行駛數據 -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="press-panel rounded-2xl px-3.5 py-2 sm:px-4 sm:py-2 flex items-center gap-2 pointer-events-auto">
+          <span class="text-xs sm:text-sm text-rose-700 font-black hidden sm:inline">生命值</span>
+          <div id="lives-container" class="flex items-center gap-1 text-lg sm:text-2xl" aria-label="剩餘愛心生命值"></div>
+        </div>
+
+        <div class="press-panel rounded-2xl px-3 py-1.5 sm:px-4 sm:py-2 flex items-center gap-2.5 sm:gap-4 pointer-events-auto">
+          <div class="text-right">
+            <div class="text-[10px] sm:text-xs text-amber-800 font-black tracking-wider">總分</div>
+            <div id="hud-score" class="font-racing text-sm sm:text-lg font-black text-amber-700">0</div>
+          </div>
+          <div class="h-6 w-0.5 bg-stone-300"></div>
+          <div class="text-right">
+            <div class="text-[10px] sm:text-xs text-blue-800 font-black tracking-wider">本圈進度</div>
+            <div id="hud-progress" class="font-racing text-sm sm:text-lg font-black text-stone-900">1 / 7</div>
+          </div>
+          <div class="h-6 w-0.5 bg-stone-300 hidden sm:block"></div>
+          <div class="text-right hidden sm:block">
+            <div class="text-[10px] sm:text-xs text-emerald-800 font-black tracking-wider">時速</div>
+            <div class="font-racing text-sm sm:text-lg font-black text-emerald-700">
+              <span id="hud-speed">75</span> <span class="text-[10px] sm:text-xs">km/h</span>
+            </div>
+          </div>
+          <button id="mute-btn" type="button" title="開關音效" aria-label="開關音效" class="ml-1 p-1.5 rounded-xl bg-stone-200 hover:bg-stone-300 border-2 border-stone-800 text-stone-900 transition">
+            <span id="mute-icon">🔊</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 第二排：醒目報紙頭版題目看板 + 四線道高對比選項按鈕 -->
+      <div class="flex flex-col items-center gap-1.5 mt-0.5">
+        <div class="press-panel rounded-2xl px-4 py-2.5 sm:px-7 sm:py-3.5 text-center max-w-3xl w-full relative pointer-events-auto">
+          <div class="flex items-center justify-between text-xs sm:text-sm font-black border-b-2 border-stone-900 pb-1.5 mb-2">
+            <span id="hud-question-num" class="bg-stone-900 text-amber-300 px-2.5 py-0.5 rounded-md">第一圈｜📰 認識報紙版面</span>
+            <span id="hud-combo" class="text-rose-700">答對：0 題</span>
+          </div>
+          <div id="question-display" style="text-wrap:balance" class="font-editorial text-2xl sm:text-3xl font-black text-stone-900 leading-snug">
+            題目載入中...
+          </div>
+
+          <!-- 四線道選項按鈕（寶藍 / 朱紅 / 翠綠 / 琥珀） -->
+          <div id="lane-options-bar" role="group" aria-label="車道答案選項" class="grid grid-cols-4 gap-1.5 sm:gap-2.5 mt-3">
+            <button type="button" data-lane="0" aria-pressed="false" class="lane-opt-btn rounded-2xl px-1 sm:px-2 py-2.5 sm:py-3.5 text-sm sm:text-lg md:text-xl font-black border-2 border-blue-800 bg-blue-50 text-blue-950 transition">
+              <span class="block text-[10px] sm:text-xs font-bold opacity-90">1. 寶藍道</span>
+              <span class="lane-opt-text">--</span>
+            </button>
+            <button type="button" data-lane="1" aria-pressed="true" class="lane-opt-btn rounded-2xl px-1 sm:px-2 py-2.5 sm:py-3.5 text-sm sm:text-lg md:text-xl font-black border-2 border-stone-900 bg-rose-700 text-white scale-[1.04] transition">
+              <span class="block text-[10px] sm:text-xs font-bold opacity-95">2. 朱紅道</span>
+              <span class="lane-opt-text">--</span>
+            </button>
+            <button type="button" data-lane="2" aria-pressed="false" class="lane-opt-btn rounded-2xl px-1 sm:px-2 py-2.5 sm:py-3.5 text-sm sm:text-lg md:text-xl font-black border-2 border-emerald-800 bg-emerald-50 text-emerald-950 transition">
+              <span class="block text-[10px] sm:text-xs font-bold opacity-90">3. 翠綠道</span>
+              <span class="lane-opt-text">--</span>
+            </button>
+            <button type="button" data-lane="3" aria-pressed="false" class="lane-opt-btn rounded-2xl px-1 sm:px-2 py-2.5 sm:py-3.5 text-sm sm:text-lg md:text-xl font-black border-2 border-amber-700 bg-amber-50 text-amber-950 transition">
+              <span class="block text-[10px] sm:text-xs font-bold opacity-90">4. 琥珀道</span>
+              <span class="lane-opt-text">--</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="last-response-status" role="status" aria-live="polite" class="press-panel rounded-full px-5 py-1 text-xs sm:text-sm text-stone-800 font-bold max-w-2xl truncate hidden">
+          準備出發！請點選正確的報紙版面名稱。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 畫面中央即時回饋浮動文字 -->
+  <div id="feedback-container" class="fixed top-1/3 left-1/2 z-30 pointer-events-none"></div>
+
+  <!-- 第一人稱駕駛艙操作區（復古派報車風格） -->
+  <div id="cockpit-ui" class="fixed bottom-0 left-0 right-0 z-20 pb-3 pt-2 px-3 sm:px-6 pointer-events-none hidden">
+    <div class="max-w-3xl mx-auto relative">
+      <div class="flex justify-center mb-2 pointer-events-none">
+        <div class="press-panel rounded-full px-4 py-1 text-xs sm:text-sm text-stone-800 font-bold flex items-center gap-2 sm:gap-3">
+          <span>👆 點上方色塊或 ◀▶ 切車道</span>
+          <span class="text-stone-400">|</span>
+          <span class="text-red-700">🛑 點剎車看提示</span>
+          <span class="text-stone-400">|</span>
+          <span class="text-emerald-800">⚡ 按住油門衝刺</span>
+        </div>
+      </div>
+
+      <div class="flex items-end justify-between gap-2 sm:gap-6 pointer-events-auto">
+        <!-- 左邊：剎車踏板 -->
+        <div class="flex flex-col items-center">
+          <button id="brake-pedal" type="button" aria-label="剎車暫停或看提示" class="pedal-btn brake-texture w-24 h-28 sm:w-32 sm:h-36 rounded-2xl flex flex-col items-center justify-center p-2 text-white">
+            <span class="text-2xl sm:text-3xl mb-0.5">🛑</span>
+            <span class="font-black text-lg sm:text-2xl tracking-wider">剎車</span>
+            <span class="text-xs sm:text-sm bg-black/50 px-2.5 py-0.5 rounded-full mt-1 font-bold text-amber-100">點我看提示</span>
+          </button>
+        </div>
+
+        <!-- 中間：復古木紋黃銅方向盤與左右轉向 -->
+        <div class="flex items-center justify-center gap-2 sm:gap-4 flex-1">
+          <button id="steer-left-btn" type="button" class="pedal-btn press-panel hover:bg-amber-100 active:bg-amber-200 w-12 h-14 sm:w-14 sm:h-16 rounded-2xl flex items-center justify-center text-2xl sm:text-3xl text-stone-900" aria-label="向左切車道">
+            ◀
+          </button>
+
+          <div id="wheel-wrapper" class="relative w-28 h-28 sm:w-40 sm:h-40 flex items-center justify-center cursor-grab active:cursor-grabbing">
+            <svg id="steering-wheel-svg" viewBox="0 0 200 200" class="w-full h-full" aria-hidden="true">
+              <defs>
+                <linearGradient id="woodRimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#92400e" />
+                  <stop offset="50%" stop-color="#451a03" />
+                  <stop offset="100%" stop-color="#78350f" />
+                </linearGradient>
+                <linearGradient id="brassGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#fcd34d" />
+                  <stop offset="50%" stop-color="#d97706" />
+                  <stop offset="100%" stop-color="#b45309" />
+                </linearGradient>
+              </defs>
+              <!-- 復古深木紋外圈 -->
+              <circle cx="100" cy="100" r="82" fill="none" stroke="#1c1917" stroke-width="24" />
+              <circle cx="100" cy="100" r="82" fill="none" stroke="url(#woodRimGrad)" stroke-width="18" />
+              <rect x="94" y="8" width="12" height="20" rx="3" fill="#dc2626" stroke="#1c1917" stroke-width="2" />
+              <!-- 黃銅三輻條 -->
+              <path d="M 30 95 L 78 95 L 78 111 L 30 111 Z" fill="url(#brassGrad)" stroke="#1c1917" stroke-width="2.5" />
+              <path d="M 122 95 L 170 95 L 170 111 L 122 111 Z" fill="url(#brassGrad)" stroke="#1c1917" stroke-width="2.5" />
+              <path d="M 88 120 L 112 120 L 108 175 L 92 175 Z" fill="url(#brassGrad)" stroke="#1c1917" stroke-width="2.5" />
+              <!-- 中央報社徽章 -->
+              <circle cx="100" cy="100" r="33" fill="#fdfaf3" stroke="#1c1917" stroke-width="4" />
+              <circle cx="100" cy="100" r="27" fill="none" stroke="#b91c1c" stroke-width="2" />
+              <text x="100" y="102" text-anchor="middle" fill="#b91c1c" font-size="13" font-weight="900" font-family="Orbitron, sans-serif">PRESS</text>
+              <text id="wheel-lane-text" x="100" y="118" text-anchor="middle" fill="#1c1917" font-size="10" font-weight="900">2・紅</text>
+            </svg>
+          </div>
+
+          <button id="steer-right-btn" type="button" class="pedal-btn press-panel hover:bg-amber-100 active:bg-amber-200 w-12 h-14 sm:w-14 sm:h-16 rounded-2xl flex items-center justify-center text-2xl sm:text-3xl text-stone-900" aria-label="向右切車道">
+            ▶
+          </button>
+        </div>
+
+        <!-- 右邊：油門踏板 -->
+        <div class="flex flex-col items-center">
+          <button id="gas-pedal" type="button" aria-label="按住油門加速" class="pedal-btn gas-texture w-24 h-32 sm:w-32 sm:h-40 rounded-2xl flex flex-col items-center justify-center p-2 text-white">
+            <span class="text-2xl sm:text-3xl mb-0.5">⚡</span>
+            <span class="font-black text-lg sm:text-2xl tracking-wider">油門</span>
+            <span class="text-xs sm:text-sm bg-black/50 px-2.5 py-0.5 rounded-full mt-1 font-bold text-emerald-100">按住衝刺</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 開始畫面 Modal（晨報頭版特刊風格） -->
+  <div id="start-modal" role="dialog" aria-modal="true" aria-labelledby="start-title" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-stone-900/55 backdrop-blur-sm">
+    <div class="press-panel-lg rounded-3xl max-w-xl w-full p-6 sm:p-8 text-center max-h-[92vh] overflow-y-auto">
+      <div class="border-y-2 border-stone-900 py-1.5 mb-3 flex items-center justify-between text-xs font-black text-stone-700">
+        <span>🗞️ 晨報特快號</span>
+        <span>國中七年級・媒體識讀檢核</span>
+        <span>頭版特刊</span>
+      </div>
+      <h1 id="start-title" class="font-editorial text-3xl sm:text-5xl font-black tracking-tight text-stone-900 mb-2">
+        極速頭版探索賽車
+      </h1>
+      <p class="text-stone-700 text-sm sm:text-base font-bold mb-4 leading-relaxed">
+        駕駛復古派報快車！看清楚題目，點選<span class="text-rose-700 underline decoration-2">對應色塊</span>切車道撞破正解牌！<br />撞錯會減速並扣 1 顆愛心 ❤️，5 顆用完就提前結束。
+      </p>
+      <ol class="grid grid-cols-3 gap-2 mb-5 text-sm sm:text-base font-bold">
+        <li class="bg-blue-50 rounded-xl p-2.5 border-2 border-stone-900"><span class="block text-blue-800">第一圈</span>版面定位<br />7 題</li>
+        <li class="bg-rose-50 rounded-xl p-2.5 border-2 border-stone-900"><span class="block text-rose-800">第二圈</span>識讀情境<br />7 題</li>
+        <li class="bg-amber-50 rounded-xl p-2.5 border-2 border-stone-900"><span class="block text-amber-800">最後衝刺</span>錯題訂正<br />補回愛心</li>
+      </ol>
+
+      <!-- 報紙七大版面暖身小抄 -->
+      <div class="bg-stone-100 border-2 border-stone-900 rounded-2xl p-3.5 mb-5 text-left">
+        <div class="text-xs sm:text-sm font-black text-rose-800 tracking-wider mb-2">📌 頭版七大元素賽前小抄</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs sm:text-sm font-bold text-stone-800">
+          <div class="bg-white rounded-xl p-2.5 border border-stone-300">
+            <span class="text-blue-800 font-black">頭版上方：</span>報頭（報名社址）、報眉（日期版次）、每日精選（推薦文章）
+          </div>
+          <div class="bg-white rounded-xl p-2.5 border border-stone-300">
+            <span class="text-rose-800 font-black">主文下方：</span>新聞標題（概括大字）、頭條新聞（詳細報導）、圖說（照片文字）、廣告（價格促銷）
+          </div>
+        </div>
+      </div>
+
+      <!-- 車速選擇 -->
+      <div class="mb-6">
+        <div class="text-sm text-stone-700 font-black mb-2">選擇派報車速（第二圈自動放慢方便思考）</div>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" data-speed="easy" class="speed-opt-btn rounded-xl py-3 px-2 border-2 border-stone-900 bg-amber-300 text-stone-950 text-sm sm:text-base font-black shadow-[3px_3px_0_#1c1917] transition">
+            🐢 暖身巡航<br /><span class="text-xs font-bold text-stone-800">約 6.5 秒/題</span>
+          </button>
+          <button type="button" data-speed="normal" class="speed-opt-btn rounded-xl py-3 px-2 border-2 border-stone-400 bg-white hover:bg-stone-100 text-stone-700 text-sm sm:text-base font-bold transition">
+            🏎️ 標準派報<br /><span class="text-xs font-normal text-stone-500">約 4.6 秒/題</span>
+          </button>
+          <button type="button" data-speed="hard" class="speed-opt-btn rounded-xl py-3 px-2 border-2 border-stone-400 bg-white hover:bg-stone-100 text-stone-700 text-sm sm:text-base font-bold transition">
+            🔥 極速頭條<br /><span class="text-xs font-normal text-stone-500">約 3.4 秒/題</span>
+          </button>
+        </div>
+      </div>
+
+      <button id="start-btn" type="button" class="w-full py-4 rounded-2xl bg-rose-700 hover:bg-rose-600 text-white font-black text-2xl tracking-wider border-[3px] border-stone-900 shadow-[5px_5px_0_#1c1917] transition transform hover:-translate-y-0.5 active:translate-y-0.5">
+        🚀 啟動派報車，出發！
+      </button>
+    </div>
+  </div>
+
+  <!-- 暫停與提示 Modal -->
+  <div id="pause-modal" role="dialog" aria-modal="true" aria-labelledby="pause-title" class="fixed inset-0 z-40 hidden flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm">
+    <div class="press-panel-lg rounded-3xl max-w-xl w-full p-5 sm:p-7 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <span id="pause-title" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-100 border-2 border-stone-900 text-rose-800 text-sm sm:text-base font-black">
+          🛑 已踩下剎車｜暫停思考中
+        </span>
+      </div>
+
+      <div class="bg-amber-50 border-2 border-stone-900 rounded-2xl p-4 text-center mb-4">
+        <div class="text-xs sm:text-sm text-amber-800 font-black mb-1">📝 目前考題</div>
+        <div id="pause-question" class="font-editorial text-2xl sm:text-3xl font-black text-stone-900 leading-snug"></div>
+        <div id="pause-options-summary" class="mt-3 flex flex-wrap justify-center gap-2 text-sm font-bold text-stone-800"></div>
+      </div>
+
+      <div class="bg-blue-50 border-2 border-stone-900 rounded-2xl p-4 mb-5 text-left">
+        <div class="text-sm font-black text-blue-800 mb-1">💡 總編輯小提示</div>
+        <div id="pause-specific-hint" class="text-base sm:text-xl text-stone-900 font-bold leading-relaxed"></div>
+      </div>
+
+      <div class="flex gap-3">
+        <button id="resume-btn" type="button" class="flex-1 py-4 rounded-2xl bg-emerald-700 hover:bg-emerald-600 text-white font-black text-xl border-2 border-stone-900 shadow-[4px_4px_0_#1c1917] transition">
+          ▶ 鬆開剎車，繼續前進
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 圈與圈之間的過場說明 -->
+  <div id="lap-modal" role="dialog" aria-modal="true" aria-labelledby="lap-title" class="fixed inset-0 z-40 hidden flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm">
+    <div class="press-panel-lg rounded-3xl max-w-xl w-full p-6 sm:p-8 text-center">
+      <p id="lap-result" class="inline-block px-3 py-1 rounded-full bg-emerald-100 border-2 border-stone-900 text-sm sm:text-base font-black text-emerald-900 mb-3"></p>
+      <h2 id="lap-title" class="font-editorial text-3xl sm:text-4xl font-black text-stone-900 mb-3"></h2>
+      <p id="lap-text" style="text-wrap:balance" class="text-base sm:text-xl font-bold text-stone-700 leading-relaxed mb-6"></p>
+      <button id="lap-btn" type="button" class="w-full py-4 rounded-2xl bg-rose-700 hover:bg-rose-600 text-white font-black text-2xl border-2 border-stone-900 shadow-[4px_4px_0_#1c1917] transition"></button>
+    </div>
+  </div>
+
+  <!-- 遊戲結束結算 Modal -->
+  <div id="gameover-modal" role="dialog" aria-modal="true" aria-labelledby="gameover-title" class="fixed inset-0 z-40 hidden flex items-center justify-center p-4 bg-stone-900/65 backdrop-blur-sm">
+    <div class="press-panel-lg rounded-3xl max-w-xl w-full p-5 sm:p-6 text-center max-h-[96vh] overflow-y-auto">
+      <div id="final-badge" class="text-6xl mb-2 select-none cursor-pointer" title="（教師連續點擊 5 下可解鎖重玩）">🏆</div>
+      <div class="inline-block px-3.5 py-1 rounded-full bg-amber-200 border-2 border-stone-900 text-stone-900 text-xs sm:text-sm font-black mb-2">
+        🎉 專屬媒體識讀稱號
+      </div>
+      <h2 id="gameover-title" class="font-editorial text-2xl sm:text-3xl font-black text-stone-900 mb-1">王牌頭版總編輯</h2>
+      <p id="gameover-subtitle" class="text-sm text-stone-600 font-bold mb-4">恭喜完成七年級「認識報紙版面」極速挑戰！</p>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 mb-4">
+        <div class="bg-amber-50 rounded-2xl p-3 border-2 border-stone-900">
+          <div class="text-xs text-amber-900 font-black">活動總分</div>
+          <div id="final-score" class="font-racing text-2xl font-black text-amber-700 mt-1">0</div>
+        </div>
+        <div class="bg-emerald-50 rounded-2xl p-3 border-2 border-stone-900">
+          <div class="text-xs text-emerald-900 font-black">答對題數</div>
+          <div id="final-correct" class="font-racing whitespace-nowrap text-xl leading-8 font-black text-emerald-700 mt-1">0 / 14</div>
+        </div>
+        <div class="bg-blue-50 rounded-2xl p-3 border-2 border-stone-900">
+          <div class="text-xs text-blue-900 font-black">正確率</div>
+          <div id="final-accuracy" class="font-racing text-2xl font-black text-blue-700 mt-1">0%</div>
+        </div>
+        <div class="bg-stone-100 rounded-2xl p-3 border-2 border-stone-900">
+          <div class="text-xs text-stone-700 font-black">最高連擊</div>
+          <div id="final-combo" class="font-racing text-2xl font-black text-stone-900 mt-1">0</div>
+        </div>
+      </div>
+
+      <div class="bg-white border-2 border-stone-900 rounded-2xl p-3.5 mb-5 text-left">
+        <div class="flex items-center justify-between text-xs font-black text-stone-800 border-b border-stone-200 pb-1.5 mb-2">
+          <span>📋 本次學習檢核回顧</span>
+          <span id="final-attempt" class="text-stone-500">已完成挑戰</span>
+        </div>
+        <div id="mistake-list" class="space-y-1.5 text-xs sm:text-sm max-h-40 overflow-y-auto pr-1"></div>
+      </div>
+
+      <div class="w-full py-3.5 px-4 rounded-2xl bg-emerald-100 border-2 border-stone-900 text-emerald-950 font-black text-sm sm:text-base">
+        ✅ 已完成本次檢核！（每人限挑戰一次，請保留此畫面給老師檢核喔）
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 極速頭版探索賽車｜國中七年級「認識報紙版面與媒體識讀」（晨光派報特刊版）
+     * 賽制：第一圈版面定位 7 題 → 第二圈識讀情境 7 題 → 錯題衝刺補愛心
+     * ============================================================================
+     */
+
+    window.score = 0;
+
+    // 單次挑戰鎖定紀錄 Key（老師可連點結算徽章 5 下或加 ?reset=1 重置）
+    const STORAGE_KEY = 'newspaper_racer_completed_v3';
+
+    function saveCompletedResult(data) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) {}
+    }
+    function loadCompletedResult() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) { return null; }
+    }
+    function clearCompletedResult() {
+      try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    }
+
+    // 四線道座標與高對比復古報社色塊（寶藍 / 朱紅 / 翠綠 / 琥珀）
+    const LANES = [-5.7, -1.9, 1.9, 5.7];
+    const LANE_COLORS = [
+      { name: '寶藍道', short: '1・藍', hexTop: '#1d4ed8', hexBot: '#1e3a8a', borderHex: '#93c5fd', on: 'border-stone-900 bg-blue-700 text-white shadow-[3px_3px_0_#1c1917]', off: 'border-blue-800 bg-blue-50 text-blue-950 hover:bg-blue-100' },
+      { name: '朱紅道', short: '2・紅', hexTop: '#be123c', hexBot: '#881337', borderHex: '#fda4af', on: 'border-stone-900 bg-rose-700 text-white shadow-[3px_3px_0_#1c1917]', off: 'border-rose-800 bg-rose-50 text-rose-950 hover:bg-rose-100' },
+      { name: '翠綠道', short: '3・綠', hexTop: '#047857', hexBot: '#064e3b', borderHex: '#6ee7b7', on: 'border-stone-900 bg-emerald-700 text-white shadow-[3px_3px_0_#1c1917]', off: 'border-emerald-800 bg-emerald-50 text-emerald-950 hover:bg-emerald-100' },
+      { name: '琥珀道', short: '4・金', hexTop: '#b45309', hexBot: '#78350f', borderHex: '#fcd34d', on: 'border-stone-900 bg-amber-600 text-white shadow-[3px_3px_0_#1c1917]', off: 'border-amber-700 bg-amber-50 text-amber-950 hover:bg-amber-100' }
+    ];
+
+    // 速度設定：總行駛距離 157.2 (z = -155 到 z = 2.2)
+    const SPEED_PRESETS = {
+      easy:   { baseWorld: 24, boostWorld: 48, baseKmh: 75,  boostKmh: 155 },
+      normal: { baseWorld: 34, boostWorld: 66, baseKmh: 100, boostKmh: 205 },
+      hard:   { baseWorld: 46, boostWorld: 84, baseKmh: 135, boostKmh: 260 }
+    };
+
+    // 第一圈：7 大報紙版面定位（13～14 字，4 選項：1 正答＋2 誘答＋1 錯答）
+    const LAP1_BANK = [
+      {
+        prompt: '頭版左上，印報紙名稱的是？',
+        answerText: '報頭',
+        hint: '它就像報紙的正式招牌，印有大大的報名與發行單位！',
+        options: ['報頭', '報眉', '新聞標題', '廣告']
+      },
+      {
+        prompt: '最上緣，印日期與版次的是？',
+        answerText: '報眉',
+        hint: '就像眉毛在最上方，專門用來標示出版日期與版次！',
+        options: ['報眉', '報頭', '每日精選', '圖說']
+      },
+      {
+        prompt: '報眉下方，推薦各版文章的是？',
+        answerText: '每日精選',
+        hint: '如同全報的導覽目錄，會推薦內頁好文引導讀者翻閱！',
+        options: ['每日精選', '新聞標題', '頭條新聞', '報眉']
+      },
+      {
+        prompt: '報導上方，概括重點的大字是？',
+        answerText: '新聞標題',
+        hint: '放在每篇報導最上方，用醒目大字濃縮整篇文章的主旨！',
+        options: ['新聞標題', '頭條新聞', '報頭', '圖說']
+      },
+      {
+        prompt: '大字下方，最詳細的報導是？',
+        answerText: '頭條新聞',
+        hint: '就在頭版大標題正下方，記錄事件經過的完整報導內文！',
+        options: ['頭條新聞', '新聞標題', '圖說', '廣告']
+      },
+      {
+        prompt: '照片旁，解釋畫面的文字是？',
+        answerText: '圖說',
+        hint: '不是照片本身，而是貼在照片旁「說明圖片」的文字！',
+        options: ['圖說', '頭條新聞', '新聞標題', '廣告']
+      },
+      {
+        prompt: '印價格、招攬消費的宣傳區？',
+        answerText: '廣告',
+        hint: '目的不是客觀報導，而是推銷商品、課程或訂報優惠！',
+        options: ['廣告', '每日精選', '圖說', '報頭']
+      }
+    ];
+
+    // 第二圈：7 題國中七年級媒體識讀情境題（13～14 字，4 選項：1 正答＋2 誘答＋1 錯答）
+    const LAP2_BANK = [
+      {
+        prompt: '查報紙有沒有過期，要看哪裡？',
+        answerText: '報眉',
+        hint: '確認時效要看「出版日期與星期」，就在版面最上緣！',
+        options: ['報眉', '報頭', '每日精選', '廣告']
+      },
+      {
+        prompt: '查報社電話確認來源，看哪裡？',
+        answerText: '報頭',
+        hint: '正式的報社發行資訊、社址與電話，印在報名下方！',
+        options: ['報頭', '報眉', '廣告', '圖說']
+      },
+      {
+        prompt: '想知道內頁推薦文章在幾版？',
+        answerText: '每日精選',
+        hint: '報眉只寫目前版次；頭版預告內頁推薦文章的是這裡！',
+        options: ['每日精選', '報眉', '新聞標題', '廣告']
+      },
+      {
+        prompt: '三秒抓出這篇報導重點看哪？',
+        answerText: '新聞標題',
+        hint: '略讀單篇報導時，先看濃縮主旨、字體最醒目的大字！',
+        options: ['新聞標題', '頭條新聞', '每日精選', '報頭']
+      },
+      {
+        prompt: '想詳讀今日最重大事件，看哪？',
+        answerText: '頭條新聞',
+        hint: '標題只能看大意，要詳讀今日最重大事件的完整經過，要看頭版內文！',
+        options: ['頭條新聞', '新聞標題', '圖說', '每日精選']
+      },
+      {
+        prompt: '查這張照片的拍攝來源，看哪？',
+        answerText: '圖說',
+        hint: '緊靠在照片旁，說明畫面內容並標註攝影者或通訊社！',
+        options: ['圖說', '頭條新聞', '新聞標題', '報眉']
+      },
+      {
+        prompt: '寫推薦好書卻附售價與帳號？',
+        answerText: '廣告',
+        hint: '別被「好書」騙了！附價格與帳號招攬購買就是廣告！',
+        options: ['廣告', '每日精選', '頭條新聞', '圖說']
+      }
+    ];
+
+    const TOTAL_QUESTIONS = LAP1_BANK.length + LAP2_BANK.length;
+
+    // 三階段設定（第二圈與錯題衝刺放慢至 0.75 倍速，方便思考）
+    const PHASES = {
+      1: { name: '第一圈・版面定位', speed: 1 },
+      2: { name: '第二圈・識讀情境', speed: 0.75 },
+      3: { name: '錯題衝刺・補愛心', speed: 0.75 }
+    };
+
+    const state = {
+      status: 'start', // 'start' | 'playing' | 'paused' | 'lap' | 'gameover'
+      difficulty: 'easy',
+      maxLives: 5,
+      lives: 5,
+      laneIndex: 1,
+      carX: LANES[1],
+      isGasPressed: false,
+      currentKmh: 75,
+      slowdownTimer: 0,
+      cameraShake: 0,
+      correctCount: 0,
+      wrongCount: 0,
+      combo: 0,
+      maxCombo: 0,
+      questionIndex: 0,
+      phase: 1,
+      queue: [],
+      lanePlan: [],
+      attemptCount: 0,
+      currentQuestion: null,
+      history: [],
+      muted: false
+    };
+
+    function formatNum(num) {
+      return Math.round(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    }
+
+    function updateSessionScore(newScore) {
+      const safeScore = Number.isFinite(newScore) ? Math.max(0, Math.round(newScore)) : 0;
+      window.score = safeScore;
+      const scoreEl = document.getElementById('hud-score');
+      if (scoreEl) scoreEl.textContent = formatNum(safeScore);
+    }
+
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    // --- Web Audio API 音效系統（無須外部音檔） ---
+    const sfx = {
+      ctx: null,
+      init() {
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!this.ctx && AC) this.ctx = new AC();
+          if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        } catch (e) {}
+      },
+      note(freq, delay, dur, type, vol) {
+        if (state.muted || !this.ctx) return;
+        try {
+          const t = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(vol, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+          osc.connect(gain).connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + dur);
+        } catch (e) {}
+      },
+      playCorrect() {
+        [523, 659, 784].forEach(f => this.note(f, 0, 0.15, 'triangle', 0.1));
+        [659, 784, 1047].forEach(f => this.note(f, 0.09, 0.35, 'triangle', 0.1));
+      },
+      playWrong() {
+        this.note(87, 0, 0.2, 'sawtooth', 0.16);
+        this.note(65, 0.1, 0.4, 'sawtooth', 0.16);
+      },
+      playSteer() { this.note(440, 0, 0.07, 'sine', 0.12); },
+      playBrake() { this.note(98, 0, 0.18, 'sine', 0.28); }
+    };
+
+    // --- Three.js 3D 第一人稱「晨光派報林蔭大道」場景 ---
+    let scene, camera, renderer;
+    let roadLines = [];
+    let curbSegments = [];
+    let neonArches = [];
+    let sidePoles = [];
+    let carHoodGroup = null;
+    let activeGateGroup = null;
+    let particles = [];
+    let lastTime = 0;
+
+    function initThreeScene() {
+      if (typeof THREE === 'undefined') return;
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      // 明亮晨曦藍天與柔和晨霧
+      scene.background = new THREE.Color(0xbae6fd);
+      scene.fog = new THREE.FogExp2(0xe0f2fe, 0.0068);
+
+      camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 260);
+      camera.position.set(0, 2.5, 6.4);
+      camera.lookAt(0, 1.5, -40);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      container.innerHTML = '';
+      container.appendChild(renderer.domElement);
+
+      // 溫暖晨光照明
+      const hemiLight = new THREE.HemisphereLight(0xfffbeb, 0x4d7c0f, 1.0);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xfff7ed, 1.15);
+      dirLight.position.set(18, 32, 20);
+      scene.add(dirLight);
+
+      // 晨空雲朵（柔和白色方塊雲）
+      const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
+      for (let i = 0; i < 16; i++) {
+        const cloud = new THREE.Mesh(
+          new THREE.BoxGeometry(10 + Math.random() * 14, 2.2 + Math.random() * 2, 6 + Math.random() * 6),
+          cloudMat
+        );
+        cloud.position.set((Math.random() - 0.5) * 180, 26 + Math.random() * 18, -40 - Math.random() * 160);
+        scene.add(cloud);
+      }
+
+      // 晨光草地大道
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(320, 320),
+        new THREE.MeshLambertMaterial({ color: 0x65a30d })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.set(0, -0.05, -110);
+      scene.add(ground);
+
+      // 暖米色人行步道（配合四線道拓寬）
+      const sidewalkGeo = new THREE.PlaneGeometry(4.5, 300);
+      const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0xfef3c7 });
+      [-11.8, 11.8].forEach(xPos => {
+        const sw = new THREE.Mesh(sidewalkGeo, sidewalkMat);
+        sw.rotation.x = -Math.PI / 2;
+        sw.position.set(xPos, -0.02, -110);
+        scene.add(sw);
+      });
+
+      // 暖炭灰四線道柏油車道
+      const road = new THREE.Mesh(
+        new THREE.PlaneGeometry(17.6, 300),
+        new THREE.MeshLambertMaterial({ color: 0x334155 })
+      );
+      road.rotation.x = -Math.PI / 2;
+      road.position.set(0, 0, -110);
+      scene.add(road);
+
+      // 兩側琥珀金邊線
+      const edgeGeo = new THREE.PlaneGeometry(0.32, 300);
+      const edgeMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+      [-8.6, 8.6].forEach(xPos => {
+        const edge = new THREE.Mesh(edgeGeo, edgeMat);
+        edge.rotation.x = -Math.PI / 2;
+        edge.position.set(xPos, 0.02, -110);
+        scene.add(edge);
+      });
+
+      // 報紙米白車道虛線（3 條分隔 4 車道）
+      const dashGeo = new THREE.PlaneGeometry(0.22, 4.5);
+      const dashMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+      for (let z = 15; z > -200; z -= 11) {
+        [-3.8, 0, 3.8].forEach(xPos => {
+          const dash = new THREE.Mesh(dashGeo, dashMat);
+          dash.rotation.x = -Math.PI / 2;
+          dash.position.set(xPos, 0.03, z);
+          scene.add(dash);
+          roadLines.push(dash);
+        });
+      }
+
+      // 朱紅與米白路緣石
+      const curbGeo = new THREE.BoxGeometry(0.75, 0.18, 5);
+      const redCurbMat = new THREE.MeshLambertMaterial({ color: 0xb91c1c });
+      const creamCurbMat = new THREE.MeshLambertMaterial({ color: 0xfef3c7 });
+      let isRed = true;
+      for (let z = 15; z > -200; z -= 5) {
+        const mat = isRed ? redCurbMat : creamCurbMat;
+        [-9.2, 9.2].forEach(xPos => {
+          const curb = new THREE.Mesh(curbGeo, mat);
+          curb.position.set(xPos, 0.09, z);
+          scene.add(curb);
+          curbSegments.push(curb);
+        });
+        isRed = !isRed;
+      }
+
+      // 復古紅磚／黃銅報社拱門（配合四線道拓寬）
+      const archMatCrimson = new THREE.MeshLambertMaterial({ color: 0x991b1b });
+      const archMatGold = new THREE.MeshLambertMaterial({ color: 0xd97706 });
+      for (let z = -20; z > -200; z -= 36) {
+        const archGroup = new THREE.Group();
+        const mat = (Math.abs(z) % 72 === 20) ? archMatCrimson : archMatGold;
+        const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 8.8, 0.55), mat);
+        leftPillar.position.set(-10.2, 4.4, 0);
+        const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 8.8, 0.55), mat);
+        rightPillar.position.set(10.2, 4.4, 0);
+        const topBeam = new THREE.Mesh(new THREE.BoxGeometry(21.0, 0.65, 0.55), mat);
+        topBeam.position.set(0, 8.8, 0);
+
+        archGroup.add(leftPillar, rightPillar, topBeam);
+        archGroup.position.z = z;
+        scene.add(archGroup);
+        neonArches.push(archGroup);
+      }
+
+      // 兩側行道樹
+      const trunkGeo = new THREE.CylinderGeometry(0.22, 0.28, 2.2, 6);
+      const trunkMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+      const crownGeo = new THREE.ConeGeometry(1.4, 3.2, 7);
+      const crownMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
+      for (let z = 5; z > -200; z -= 18) {
+        [-13.0, 13.0].forEach(xPos => {
+          const treeGroup = new THREE.Group();
+          const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+          trunk.position.y = 1.1;
+          const crown = new THREE.Mesh(crownGeo, crownMat);
+          crown.position.y = 3.2;
+          treeGroup.add(trunk, crown);
+          treeGroup.position.set(xPos, 0, z);
+          scene.add(treeGroup);
+          sidePoles.push(treeGroup);
+        });
+      }
+
+      // 第一人稱復古朱紅派報車引擎蓋＋米白賽車條紋
+      carHoodGroup = new THREE.Group();
+      const hoodMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 0.36, 3.2),
+        new THREE.MeshPhongMaterial({ color: 0xb91c1c, shininess: 85, specular: 0xfef3c7 })
+      );
+      hoodMesh.position.set(0, 0.72, 3.2);
+      carHoodGroup.add(hoodMesh);
+
+      const stripeMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.38, 3.22),
+        new THREE.MeshBasicMaterial({ color: 0xfef3c7 })
+      );
+      stripeMesh.position.set(0, 0.73, 3.2);
+      carHoodGroup.add(stripeMesh);
+      scene.add(carHoodGroup);
+
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    function onWindowResize() {
+      if (!camera || !renderer) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    // --- 動態繪製高對比 3D 指示牌貼圖 ---
+    function createSignTexture(text, laneIdx) {
+      const colorCfg = LANE_COLORS[laneIdx];
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, colorCfg.hexTop);
+      grad.addColorStop(1, colorCfg.hexBot);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 256);
+
+      ctx.lineWidth = 16;
+      ctx.strokeStyle = colorCfg.borderHex;
+      ctx.strokeRect(10, 10, 492, 236);
+
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      ctx.fillRect(18, 18, 476, 52);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 34px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`▼ ${laneIdx + 1}. ${colorCfg.name} ▼`, 256, 44);
+
+      // 依字數自動微調字級（2字放大，4字適中，確保不超框）
+      const fontSize = text.length >= 4 ? 86 : 108;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `900 ${fontSize}px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif`;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+      ctx.shadowBlur = 12;
+      ctx.fillText(text, 256, 158);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.needsUpdate = true;
+      return texture;
+    }
+
+    function clearActiveGates() {
+      if (activeGateGroup && scene) {
+        scene.remove(activeGateGroup);
+        activeGateGroup.traverse(obj => {
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material) {
+            if (Array.isArray(obj.material)) {
+              obj.material.forEach(m => {
+                if (m.map) m.map.dispose();
+                m.dispose();
+              });
+            } else {
+              if (obj.material.map) obj.material.map.dispose();
+              obj.material.dispose();
+            }
+          }
+        });
+        activeGateGroup = null;
+      }
+    }
+
+    function spawnAnswerGates(question, startZ = -155) {
+      if (!scene) return;
+      clearActiveGates();
+
+      const group = new THREE.Group();
+      group.position.z = startZ;
+      group.userData = {
+        resolved: false,
+        options: question.options
+      };
+
+      const postGeo = new THREE.BoxGeometry(0.18, 2.2, 0.18);
+      const postMat = new THREE.MeshLambertMaterial({ color: 0x44403c });
+      const boardGeo = new THREE.BoxGeometry(3.35, 1.95, 0.22);
+
+      question.options.forEach((opt, idx) => {
+        const laneX = LANES[idx];
+        const signTexture = createSignTexture(opt.text, idx);
+        const sideMat = new THREE.MeshBasicMaterial({ color: LANE_COLORS[idx].borderHex });
+        const faceMat = new THREE.MeshBasicMaterial({ map: signTexture });
+        const materials = [sideMat, sideMat, sideMat, sideMat, faceMat, sideMat];
+
+        const board = new THREE.Mesh(boardGeo, materials);
+        board.position.set(laneX, 2.4, 0);
+        group.add(board);
+
+        [-1.2, 1.2].forEach(offset => {
+          const post = new THREE.Mesh(postGeo, postMat);
+          post.position.set(laneX + offset, 1.1, 0);
+          group.add(post);
+        });
+      });
+
+      scene.add(group);
+      activeGateGroup = group;
+    }
+
+    function spawnBurstParticles(xPos, isCorrect) {
+      if (!scene) return;
+      const color = isCorrect ? 0x10b981 : 0xef4444;
+      const geo = new THREE.BoxGeometry(0.28, 0.28, 0.28);
+      const mat = new THREE.MeshBasicMaterial({ color });
+
+      for (let i = 0; i < 22; i++) {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(xPos + (Math.random() - 0.5) * 2.4, 1.8 + (Math.random() - 0.5) * 1.4, 1.5);
+        mesh.userData = {
+          vx: (Math.random() - 0.5) * 14,
+          vy: Math.random() * 8 + 2,
+          vz: (Math.random() - 0.5) * 10 + 4,
+          life: 0.75
+        };
+        scene.add(mesh);
+        particles.push(mesh);
+      }
+    }
+
+    // --- UI 與 HUD 更新 ---
+    function renderLives() {
+      const container = document.getElementById('lives-container');
+      if (!container) return;
+      container.innerHTML = '';
+      for (let i = 0; i < state.maxLives; i++) {
+        const span = document.createElement('span');
+        span.textContent = i < state.lives ? '❤️' : '🖤';
+        span.className = i < state.lives ? 'transition transform scale-100' : 'opacity-35 scale-90';
+        container.appendChild(span);
+      }
+    }
+
+    function updateHUD() {
+      const currentNum = Math.min(state.questionIndex, state.queue.length);
+      document.getElementById('hud-progress').textContent = `${currentNum} / ${state.queue.length}`;
+      const speedEl = document.getElementById('hud-speed');
+      speedEl.textContent = Math.round(state.currentKmh);
+      speedEl.className = state.slowdownTimer > 0 ? 'text-rose-700' : '';
+      document.getElementById('hud-score').textContent = formatNum(window.score);
+      document.getElementById('hud-combo').textContent = `答對：${state.correctCount} 題` + (state.combo >= 2 ? ` 🔥${state.combo}連擊` : '');
+      document.getElementById('wheel-lane-text').textContent = LANE_COLORS[state.laneIndex].short;
+    }
+
+    function renderLaneOptions() {
+      const buttons = document.querySelectorAll('.lane-opt-btn');
+      const options = state.currentQuestion ? state.currentQuestion.options : null;
+
+      buttons.forEach((btn, idx) => {
+        const isSelected = idx === state.laneIndex;
+        const colorCfg = LANE_COLORS[idx];
+        btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+
+        const labelSpan = btn.querySelector('span:first-child');
+        const textSpan = btn.querySelector('.lane-opt-text');
+        if (labelSpan) {
+          labelSpan.textContent = isSelected ? `${idx + 1}. ${colorCfg.name} ●` : `${idx + 1}. ${colorCfg.name}`;
+        }
+        if (textSpan && options && options[idx]) {
+          textSpan.textContent = options[idx].text;
+        }
+        btn.className = isSelected
+          ? `lane-opt-btn rounded-2xl px-1 sm:px-2 py-2.5 sm:py-3.5 text-sm sm:text-lg md:text-xl font-black border-2 ${colorCfg.on} scale-[1.04] transition`
+          : `lane-opt-btn rounded-2xl px-1 sm:px-2 py-2.5 sm:py-3.5 text-sm sm:text-lg md:text-xl font-black border-2 ${colorCfg.off} transition`;
+      });
+    }
+
+    function showFeedback(text, isCorrect) {
+      const container = document.getElementById('feedback-container');
+      const el = document.createElement('div');
+      el.className = `feedback-pop px-6 py-3 rounded-2xl font-black text-xl sm:text-2xl border-[3px] border-stone-900 shadow-[4px_4px_0_#1c1917] whitespace-nowrap ${
+        isCorrect
+          ? 'bg-emerald-600 text-white'
+          : 'bg-rose-700 text-white'
+      }`;
+      el.textContent = text;
+      container.innerHTML = '';
+      container.appendChild(el);
+
+      if (!isCorrect) {
+        document.body.classList.remove('shake-screen');
+        void document.body.offsetWidth;
+        document.body.classList.add('shake-screen');
+      }
+    }
+
+    // --- 遊戲流程控制 ---
+    // 平均分配四線道正確車道，同一車道最多連續出現 2 題
+    function makeLanePlan(n) {
+      const order = shuffleArray([0, 1, 2, 3]);
+      const lanes = Array.from({ length: n }, (_, i) => order[i % 4]);
+      let plan;
+      let guard = 0;
+      do {
+        plan = shuffleArray(lanes);
+        guard++;
+      } while (guard < 50 && plan.some((v, i) => i > 1 && v === plan[i - 1] && v === plan[i - 2]));
+      return plan;
+    }
+
+    function placeOptions(q, lane) {
+      const opts = shuffleArray(q.options.filter(t => t !== q.answerText));
+      opts.splice(lane, 0, q.answerText);
+      return opts.map(text => ({ text, isCorrect: text === q.answerText }));
+    }
+
+    function loadNextQuestion() {
+      const rawQ = state.queue[state.questionIndex];
+      state.questionIndex++;
+
+      state.currentQuestion = {
+        raw: rawQ,
+        prompt: rawQ.prompt,
+        answerText: rawQ.answerText,
+        hint: rawQ.hint,
+        options: placeOptions(rawQ, state.lanePlan[state.questionIndex - 1])
+      };
+
+      document.getElementById('hud-question-num').textContent = `${PHASES[state.phase].name}　第 ${state.questionIndex} / ${state.queue.length} 題`;
+      document.getElementById('question-display').textContent = rawQ.prompt;
+      if (state.phase === 3) {
+        document.getElementById('last-response-status').textContent = `💡 ${rawQ.hint}`;
+      }
+      renderLaneOptions();
+      updateHUD();
+      spawnAnswerGates(state.currentQuestion, -155);
+    }
+
+    function beginPhase(phase, queue) {
+      state.phase = phase;
+      state.queue = queue;
+      state.lanePlan = makeLanePlan(queue.length);
+      state.questionIndex = 0;
+      state.slowdownTimer = 0;
+      state.status = 'playing';
+      lastTime = performance.now();
+      renderLives();
+      if (phase === 2) {
+        document.getElementById('last-response-status').textContent = '第二圈開始！小心報頭／報眉、廣告／精選的混淆陷阱！';
+      }
+      loadNextQuestion();
+    }
+
+    function showLapModal({ result, title, text, button, phase, queue }) {
+      state.status = 'lap';
+      setGasState(false);
+      document.getElementById('pause-modal').classList.add('hidden');
+      document.getElementById('lap-result').textContent = result;
+      document.getElementById('lap-title').textContent = title;
+      document.getElementById('lap-text').textContent = text;
+      const btn = document.getElementById('lap-btn');
+      btn.textContent = button;
+      btn.onclick = () => {
+        document.getElementById('lap-modal').classList.add('hidden');
+        beginPhase(phase, queue);
+      };
+      document.getElementById('lap-modal').classList.remove('hidden');
+    }
+
+    function finishPhase() {
+      if (state.phase === 1) {
+        state.lives = state.maxLives;
+        showLapModal({
+          result: `第一圈答對 ${state.correctCount} / ${LAP1_BANK.length} 題，愛心已補滿 ❤️`,
+          title: '第二圈：媒體識讀情境題',
+          text: '七大版面名稱已經熱身完畢！接下來化身七年級總編輯，挑戰 7 道最容易搞混的閱讀與查核情境題！',
+          button: '出發挑戰！',
+          phase: 2,
+          queue: shuffleArray(LAP2_BANK)
+        });
+        return;
+      }
+      const wrong = state.history.filter(h => !h.isCorrect);
+      if (state.phase === 2 && wrong.length > 0) {
+        showLapModal({
+          result: `兩圈共答對 ${state.correctCount} / ${TOTAL_QUESTIONS} 題`,
+          title: `錯題衝刺：${wrong.length} 題`,
+          text: '剛才撞錯的題目再來一次！這次會直接顯示總編輯提示，答對加 50 分並補回 1 顆愛心，答錯不扣愛心！',
+          button: '全速衝刺！',
+          phase: 3,
+          queue: shuffleArray(wrong.map(h => h.raw))
+        });
+        return;
+      }
+      endGame(true);
+    }
+
+    function startGame() {
+      if (state.status === 'playing') return;
+      const saved = loadCompletedResult();
+      if (saved) {
+        renderGameOver(saved);
+        return;
+      }
+      sfx.init();
+      state.status = 'playing';
+      state.attemptCount++;
+      state.lives = state.maxLives;
+      state.laneIndex = 1;
+      state.carX = LANES[1];
+      state.isGasPressed = false;
+      state.slowdownTimer = 0;
+      state.cameraShake = 0;
+      state.correctCount = 0;
+      state.wrongCount = 0;
+      state.combo = 0;
+      state.maxCombo = 0;
+      state.history = [];
+      state.currentKmh = SPEED_PRESETS[state.difficulty].baseKmh;
+      updateSessionScore(0);
+
+      const statusEl = document.getElementById('last-response-status');
+      statusEl.textContent = '出發！點上方四色車道按鈕或按 1~4 鍵換道';
+      statusEl.classList.remove('hidden');
+
+      document.getElementById('start-modal').classList.add('hidden');
+      document.getElementById('pause-modal').classList.add('hidden');
+      document.getElementById('gameover-modal').classList.add('hidden');
+      document.getElementById('hud-top').classList.remove('hidden');
+      document.getElementById('cockpit-ui').classList.remove('hidden');
+
+      beginPhase(1, shuffleArray(LAP1_BANK));
+    }
+
+    function openPauseWithHint(customTitle, customHint) {
+      state.status = 'paused';
+      state.isGasPressed = false;
+      setGasState(false);
+
+      document.getElementById('pause-title').textContent = customTitle || '🛑 已踩下剎車｜暫停思考中';
+      if (state.currentQuestion) {
+        document.getElementById('pause-question').textContent = state.currentQuestion.prompt;
+        document.getElementById('pause-specific-hint').textContent = customHint || state.currentQuestion.hint;
+        const optSummary = document.getElementById('pause-options-summary');
+        optSummary.innerHTML = state.currentQuestion.options
+          .map((opt, idx) => `<span class="px-3 py-1 rounded-xl bg-white border-2 border-stone-900">${idx + 1}. ${LANE_COLORS[idx].name}：${opt.text}</span>`)
+          .join('');
+      }
+      document.getElementById('pause-modal').classList.remove('hidden');
+    }
+
+    function togglePause() {
+      if (state.status !== 'playing' && state.status !== 'paused') return;
+      sfx.playBrake();
+
+      if (state.status === 'playing') {
+        openPauseWithHint('🛑 已踩下剎車｜暫停思考中');
+      } else {
+        state.status = 'playing';
+        document.getElementById('pause-modal').classList.add('hidden');
+        lastTime = performance.now();
+      }
+    }
+
+    function handleGateCollision() {
+      if (!activeGateGroup || activeGateGroup.userData.resolved) return;
+      activeGateGroup.userData.resolved = true;
+
+      const chosenOption = activeGateGroup.userData.options[state.laneIndex];
+      const q = state.currentQuestion;
+      const qNum = state.questionIndex;
+      const statusEl = document.getElementById('last-response-status');
+
+      spawnBurstParticles(LANES[state.laneIndex], chosenOption.isCorrect);
+
+      if (state.phase === 3) {
+        const record = state.history.find(h => h.raw === q.raw);
+        if (chosenOption.isCorrect) {
+          sfx.playCorrect();
+          if (record) record.fixed = true;
+          state.lives = Math.min(state.maxLives, state.lives + 1);
+          renderLives();
+          updateSessionScore(window.score + 50);
+          showFeedback(`✅ 訂正成功！「${q.answerText}」`, true);
+        } else {
+          sfx.playWrong();
+          state.cameraShake = 0.3;
+          showFeedback(`正確是「${q.answerText}」，記起來！`, false);
+        }
+      } else if (chosenOption.isCorrect) {
+        sfx.playCorrect();
+        state.correctCount++;
+        state.combo++;
+        if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+        updateSessionScore(window.score + 100);
+
+        state.history.push({
+          raw: q.raw,
+          num: qNum + (state.phase === 2 ? LAP1_BANK.length : 0),
+          prompt: q.prompt,
+          chosen: chosenOption.text,
+          answer: q.answerText,
+          isCorrect: true
+        });
+
+        statusEl.textContent = `✅ 第 ${qNum} 題答對！答案就是「${q.answerText}」（+100 分）`;
+        showFeedback(`✅ 答對了！「${q.answerText}」`, true);
+      } else {
+        sfx.playWrong();
+        state.wrongCount++;
+        state.combo = 0;
+        state.lives = Math.max(0, state.lives - 1);
+        state.slowdownTimer = 2.5;
+        state.cameraShake = 0.45;
+        renderLives();
+
+        state.history.push({
+          raw: q.raw,
+          num: qNum + (state.phase === 2 ? LAP1_BANK.length : 0),
+          prompt: q.prompt,
+          chosen: chosenOption.text,
+          answer: q.answerText,
+          isCorrect: false
+        });
+
+        statusEl.textContent = `❌ 第 ${qNum} 題撞錯（減速 -1 ❤️）：選了「${chosenOption.text}」，正確是「${q.answerText}」`;
+        showFeedback(`❌ 撞錯減速！正確是「${q.answerText}」`, false);
+      }
+
+      clearActiveGates();
+      updateHUD();
+
+      const r = state.attemptCount;
+      const later = fn => setTimeout(() => {
+        if (state.attemptCount === r && state.status !== 'gameover') fn();
+      }, 1200);
+
+      if (state.lives <= 0) {
+        statusEl.textContent = '💔 愛心已用完，本次挑戰提前結束！';
+        later(() => endGame(false));
+      } else if (state.questionIndex >= state.queue.length) {
+        later(finishPhase);
+      } else {
+        loadNextQuestion();
+      }
+    }
+
+    function renderGameOver(result) {
+      state.status = 'gameover';
+      state.isGasPressed = false;
+      setGasState(false);
+      clearActiveGates();
+
+      document.getElementById('start-modal').classList.add('hidden');
+      document.getElementById('pause-modal').classList.add('hidden');
+      document.getElementById('lap-modal').classList.add('hidden');
+      document.getElementById('hud-top').classList.add('hidden');
+      document.getElementById('cockpit-ui').classList.add('hidden');
+
+      window.score = result.score;
+      document.getElementById('final-badge').textContent = result.badge;
+      document.getElementById('gameover-title').textContent = result.title;
+      document.getElementById('gameover-subtitle').textContent = result.subtitle;
+      document.getElementById('final-score').textContent = formatNum(result.score);
+      document.getElementById('final-correct').textContent = `${result.correctCount} / ${TOTAL_QUESTIONS}`;
+      document.getElementById('final-accuracy').textContent = `${result.accuracy}%`;
+      document.getElementById('final-combo').textContent = `${result.maxCombo}`;
+      document.getElementById('final-attempt').textContent = result.finishedAll ? '已抵達終點（限玩一次）' : '愛心用完提前結束（限玩一次）';
+
+      const mistakeList = document.getElementById('mistake-list');
+      mistakeList.innerHTML = '';
+      if (!result.history || result.history.length === 0) {
+        mistakeList.innerHTML = '<div class="text-stone-500 text-center py-2">尚未完成關卡。</div>';
+      } else {
+        result.history.forEach(item => {
+          const row = document.createElement('div');
+          row.className = item.isCorrect
+            ? 'bg-emerald-50 rounded-xl px-3 py-2 border border-emerald-400 flex items-center justify-between gap-2'
+            : 'bg-rose-50 rounded-xl px-3 py-2 border border-rose-400 flex flex-col sm:flex-row sm:items-center justify-between gap-1';
+          row.innerHTML = item.isCorrect
+            ? `<span class="text-stone-900 font-bold">✅ ${item.num}. ${item.prompt}</span><span class="text-emerald-800 font-black whitespace-nowrap">【${item.answer}】</span>`
+            : `<span class="text-stone-900 font-bold">❌ ${item.num}. ${item.prompt}</span><span class="${item.fixed ? 'text-amber-800' : 'text-rose-700'} text-xs font-black whitespace-nowrap">選了「${item.chosen}」，正確【${item.answer}】${item.fixed ? '・已訂正' : ''}</span>`;
+          mistakeList.appendChild(row);
+        });
+      }
+
+      document.getElementById('gameover-modal').classList.remove('hidden');
+    }
+
+    function endGame(reachedFinish = true) {
+      if (state.status === 'gameover') return;
+
+      const totalAnswered = state.correctCount + state.wrongCount;
+      const accuracy = totalAnswered > 0 ? Math.round((state.correctCount / totalAnswered) * 100) : 0;
+
+      let badge = '📰';
+      let title = '潛力實習記者';
+      let subtitle = '成功抵達終點！看看下方的檢核回顧，把容易混淆的版面概念都記起來吧！';
+
+      if (!reachedFinish) {
+        badge = '🛠️';
+        title = '挑戰提前結束・見習編輯';
+        subtitle = '5 顆愛心用完囉！看看下方的錯題解答，釐清報頭／報眉與新聞／廣告的差異！';
+      } else if (state.correctCount >= 12) {
+        badge = '👑';
+        title = '王牌頭版總編輯';
+        subtitle = '太神啦！一路狂飆破解所有媒體識讀陷阱，你已經完全掌握報紙版面的秘密！';
+      } else if (state.correctCount >= 9) {
+        badge = '🏅';
+        title = '金牌新聞領航員';
+        subtitle = '表現超棒！成功衝過終點線，對報紙頭版結構非常有概念喔！';
+      }
+
+      const resultData = {
+        score: window.score,
+        correctCount: state.correctCount,
+        accuracy,
+        maxCombo: state.maxCombo,
+        finishedAll: reachedFinish,
+        badge,
+        title,
+        subtitle,
+        history: state.history.map(({ raw, ...h }) => h)
+      };
+
+      saveCompletedResult(resultData);
+      renderGameOver(resultData);
+    }
+
+    // --- 轉向與踏板控制 ---
+    let wheelResetTimer = null;
+
+    function updateSteeringVisual(dir) {
+      const wheel = document.getElementById('steering-wheel-svg');
+      if (!wheel) return;
+      wheel.style.transform = `rotate(${dir * 32}deg)`;
+      clearTimeout(wheelResetTimer);
+      wheelResetTimer = setTimeout(() => {
+        wheel.style.transform = 'rotate(0deg)';
+      }, 220);
+    }
+
+    function selectLane(targetLane) {
+      if (state.status !== 'playing') return;
+      const clamped = Math.max(0, Math.min(3, targetLane));
+      if (clamped !== state.laneIndex) {
+        const dir = clamped > state.laneIndex ? 1 : -1;
+        state.laneIndex = clamped;
+        sfx.playSteer();
+        updateSteeringVisual(dir);
+        renderLaneOptions();
+        updateHUD();
+      }
+    }
+
+    function steer(dir) {
+      selectLane(state.laneIndex + dir);
+    }
+
+    function setGasState(pressed) {
+      state.isGasPressed = pressed && state.status === 'playing';
+      const gasBtn = document.getElementById('gas-pedal');
+      const speedLines = document.getElementById('speed-lines');
+      if (gasBtn) gasBtn.classList.toggle('pressed', state.isGasPressed);
+      if (speedLines) speedLines.classList.toggle('active', state.isGasPressed);
+    }
+
+    // --- 動畫主迴圈 ---
+    function animate(now) {
+      requestAnimationFrame(animate);
+      if (!lastTime) lastTime = now;
+      const dt = Math.min((now - lastTime) / 1000, 0.08);
+      lastTime = now;
+
+      const preset = SPEED_PRESETS[state.difficulty];
+
+      if (state.status === 'playing') {
+        if (state.slowdownTimer > 0) {
+          state.slowdownTimer = Math.max(0, state.slowdownTimer - dt);
+        }
+        const slowFactor = (state.slowdownTimer > 0 ? 0.45 : 1.0) * PHASES[state.phase].speed;
+
+        const targetWorldSpeed = (state.isGasPressed ? preset.boostWorld : preset.baseWorld) * slowFactor;
+        const targetKmh = (state.isGasPressed ? preset.boostKmh : preset.baseKmh) * slowFactor;
+        state.currentKmh += (targetKmh - state.currentKmh) * Math.min(1, dt * 6);
+
+        const dz = targetWorldSpeed * dt;
+        roadLines.forEach(m => {
+          m.position.z += dz;
+          if (m.position.z > 16) m.position.z -= 216;
+        });
+        curbSegments.forEach(m => {
+          m.position.z += dz;
+          if (m.position.z > 16) m.position.z -= 215;
+        });
+        neonArches.forEach(m => {
+          m.position.z += dz;
+          if (m.position.z > 14) m.position.z -= 216;
+        });
+        sidePoles.forEach(m => {
+          m.position.z += dz;
+          if (m.position.z > 14) m.position.z -= 216;
+        });
+
+        if (activeGateGroup) {
+          activeGateGroup.position.z += dz;
+          if (activeGateGroup.position.z >= 2.2) {
+            handleGateCollision();
+          }
+        }
+
+        const targetX = LANES[state.laneIndex];
+        state.carX += (targetX - state.carX) * Math.min(1, dt * 11);
+
+        if (camera) {
+          const targetFov = (state.isGasPressed && state.slowdownTimer <= 0) ? 80 : 72;
+          if (Math.abs(camera.fov - targetFov) > 0.1) {
+            camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+            camera.updateProjectionMatrix();
+          }
+
+          let shakeX = 0;
+          let shakeY = 0;
+          if (state.cameraShake > 0) {
+            state.cameraShake = Math.max(0, state.cameraShake - dt * 1.4);
+            shakeX = (Math.random() - 0.5) * state.cameraShake * 0.9;
+            shakeY = (Math.random() - 0.5) * state.cameraShake * 0.6;
+          }
+
+          camera.position.x = state.carX + shakeX;
+          camera.position.y = 2.5 + shakeY;
+          camera.lookAt(state.carX * 0.8, 1.5, -40);
+        }
+
+        if (carHoodGroup) {
+          carHoodGroup.position.x = state.carX;
+          carHoodGroup.rotation.z = (state.carX - targetX) * 0.03;
+        }
+
+        updateHUD();
+      } else if (state.status === 'start') {
+        const dz = 10 * dt;
+        roadLines.forEach(m => {
+          m.position.z += dz;
+          if (m.position.z > 16) m.position.z -= 216;
+        });
+        curbSegments.forEach(m => {
+          m.position.z += dz;
+          if (m.position.z > 16) m.position.z -= 215;
+        });
+        neonArches.forEach(m => {
+          m.position.z += dz;
+          if (m.position.z > 14) m.position.z -= 216;
+        });
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.userData.life -= dt;
+        if (p.userData.life <= 0) {
+          if (scene) scene.remove(p);
+          particles.splice(i, 1);
+        } else {
+          p.position.x += p.userData.vx * dt;
+          p.position.y += p.userData.vy * dt;
+          p.position.z += p.userData.vz * dt;
+          p.userData.vy -= 18 * dt;
+          p.rotation.x += 6 * dt;
+          p.rotation.y += 6 * dt;
+        }
+      }
+
+      if (renderer && scene && camera) renderer.render(scene, camera);
+    }
+
+    // --- 事件監聽綁定（支援平板點擊滑動 ＋ 電腦鍵盤） ---
+    function bindControls() {
+      document.querySelectorAll('.speed-opt-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.difficulty = btn.dataset.speed;
+          document.querySelectorAll('.speed-opt-btn').forEach(b => {
+            b.className = 'speed-opt-btn rounded-xl py-3 px-2 border-2 border-stone-400 bg-white hover:bg-stone-100 text-stone-700 text-sm sm:text-base font-bold transition';
+          });
+          btn.className = 'speed-opt-btn rounded-xl py-3 px-2 border-2 border-stone-900 bg-amber-300 text-stone-950 text-sm sm:text-base font-black shadow-[3px_3px_0_#1c1917] transition';
+        });
+      });
+
+      document.getElementById('start-btn').addEventListener('click', startGame);
+      document.getElementById('resume-btn').addEventListener('click', togglePause);
+      document.getElementById('brake-pedal').addEventListener('click', togglePause);
+
+      // 教師專屬隱藏重置：在結算畫面連續快速點擊上方獎盃/徽章圖示 5 下即可解鎖
+      let resetTapCount = 0;
+      let resetTapTimer = null;
+      document.getElementById('final-badge').addEventListener('click', () => {
+        resetTapCount++;
+        clearTimeout(resetTapTimer);
+        resetTapTimer = setTimeout(() => { resetTapCount = 0; }, 1500);
+        if (resetTapCount >= 5) {
+          resetTapCount = 0;
+          clearCompletedResult();
+          state.status = 'start';
+          document.getElementById('gameover-modal').classList.add('hidden');
+          document.getElementById('start-modal').classList.remove('hidden');
+        }
+      });
+
+      const gasBtn = document.getElementById('gas-pedal');
+      gasBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        setGasState(true);
+      });
+      window.addEventListener('pointerup', () => setGasState(false));
+      window.addEventListener('pointercancel', () => setGasState(false));
+
+      document.getElementById('steer-left-btn').addEventListener('click', () => steer(-1));
+      document.getElementById('steer-right-btn').addEventListener('click', () => steer(1));
+
+      document.querySelectorAll('.lane-opt-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectLane(parseInt(btn.dataset.lane, 10));
+        });
+      });
+
+      const wheelWrapper = document.getElementById('wheel-wrapper');
+      wheelWrapper.addEventListener('click', (e) => {
+        const rect = wheelWrapper.getBoundingClientRect();
+        const clickX = e.clientX - rect.left;
+        if (clickX < rect.width / 2) steer(-1);
+        else steer(1);
+      });
+
+      let touchStartX = null;
+      const canvasContainer = document.getElementById('canvas-container');
+      canvasContainer.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 0) touchStartX = e.touches[0].clientX;
+      }, { passive: true });
+      canvasContainer.addEventListener('touchend', (e) => {
+        if (touchStartX === null || e.changedTouches.length === 0) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        if (Math.abs(dx) > 36) steer(dx > 0 ? 1 : -1);
+        touchStartX = null;
+      }, { passive: true });
+
+      document.getElementById('mute-btn').addEventListener('click', () => {
+        state.muted = !state.muted;
+        document.getElementById('mute-icon').textContent = state.muted ? '🔇' : '🔊';
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.key === 'p' || e.key === 'P') {
+          if (state.status === 'playing' || state.status === 'paused') {
+            e.preventDefault();
+            togglePause();
+          }
+          return;
+        }
+        if (state.status !== 'playing') return;
+
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === '1') {
+          e.preventDefault();
+          if (e.key === '1') selectLane(0);
+          else steer(-1);
+        } else if (e.key === '2') {
+          e.preventDefault();
+          selectLane(1);
+        } else if (e.key === '3') {
+          e.preventDefault();
+          selectLane(2);
+        } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === '4') {
+          e.preventDefault();
+          if (e.key === '4') selectLane(3);
+          else steer(1);
+        } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+          e.preventDefault();
+          setGasState(true);
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+          setGasState(false);
+        }
+      });
+    }
+
+    window.onload = function () {
+      try { initThreeScene(); } catch (e) { console.warn('3D 場景無法啟動', e); }
+      bindControls();
+      renderLives();
+
+      // 若網址帶有 ?reset=1 參數則自動清空紀錄
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('reset') === '1') {
+          clearCompletedResult();
+          history.replaceState(null, '', location.pathname);
+        }
+      } catch (e) {}
+
+      // 若該裝置已完成挑戰，直接顯示結算畫面
+      const saved = loadCompletedResult();
+      if (saved) {
+        renderGameOver(saved);
+      }
+
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
